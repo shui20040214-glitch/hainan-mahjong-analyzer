@@ -1,8 +1,9 @@
 import { analyzeWin, findWaits, knownCounts, resolveHandState, validPosition, type HainanContext, type WaitResult, type WinAnalysis } from "./hainan-mahjong.ts";
+import { estimateDrawProbability, type DrawProbability } from "./draw-probability.ts";
 
 export type Shanten = { minimum: number; standard: number; sevenPairs: number | null; orphans: number | null; paths: string[] };
 export type EffectiveDraw = { tile: number; remaining: number; nextShanten: number };
-export type Efficiency = { shanten: Shanten; draws: EffectiveDraw[]; outs: number; liveKinds: number; waits: WaitResult[] };
+export type Efficiency = { shanten: Shanten; draws: EffectiveDraw[]; outs: number; liveKinds: number; waits: WaitResult[]; probability: DrawProbability };
 export type DiscardOption = Efficiency & { discard: number; discardOuts: number };
 export type PositionAnalysis = { mode: "invalid" | "win" | "waiting" | "discard"; error?: string; win?: WinAnalysis; efficiency?: Efficiency; options?: DiscardOption[]; unknownMelds: number };
 export type Continuation = { tile: number; remaining: number; win: WinAnalysis | null; options: DiscardOption[] };
@@ -107,7 +108,9 @@ function efficiency(hand: number[], context: HainanContext, known: number[]): Ef
   }
   const shapeContext = { ...context, visible: Array(34).fill(0) };
   const waits = shanten.minimum === 0 ? findWaits(hand, shapeContext, known) : [];
-  return { shanten, draws, outs: draws.reduce((n, d) => n + d.remaining, 0), liveKinds: draws.filter(d => d.remaining > 0).length, waits };
+  const outs = draws.reduce((n, d) => n + d.remaining, 0);
+  const unknownMelds = resolveHandState(total(hand), context.melds.length).unknownMelds;
+  return { shanten, draws, outs, liveKinds: draws.filter(d => d.remaining > 0).length, waits, probability: estimateDrawProbability(outs, known, unknownMelds) };
 }
 
 export function analyzeEfficiency(hand: number[], context: HainanContext, known = knownCounts(hand, context)): Efficiency | null {

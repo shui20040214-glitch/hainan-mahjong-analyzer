@@ -196,6 +196,15 @@ footer a { text-decoration:underline; text-underline-offset:3px; }
 .discard-choice b { font-weight:600; }
 .discard-choice strong { font-size:18px; color:var(--jade); }
 .discard-choice small,.discard-choice>span:last-child { color:var(--muted); font-size:11px; }
+.draw-probability { display:block; margin-top:5px; font:12px/1.65 system-ui; color:var(--jade); }
+.draw-probability>span { display:block; }
+.draw-probability b { font-weight:700; white-space:nowrap; }
+.draw-probability>small { display:block; color:var(--muted); font:10px/1.6 system-ui; }
+.probability-panel { padding:11px 13px; margin:0 0 18px; border:1px solid #d0dccc; background:#edf1e6; border-radius:5px; }
+.probability-panel>.draw-probability { margin-top:0; font-size:13px; }
+.probability-explanation { margin-top:7px; font:11px/1.8 system-ui; color:var(--muted); }
+.probability-explanation summary { cursor:pointer; color:var(--jade); }
+.probability-explanation p { margin:8px 0 0; }
 .selected-analysis { padding:18px; border:1px solid var(--line); border-radius:5px; }
 .selected-analysis>h3 { font-size:18px; margin:0 0 12px; }
 .continuation { background:#eaf0e6; margin:20px 0 12px; border-left:3px solid var(--jade); padding:15px; }
@@ -226,6 +235,8 @@ footer a { text-decoration:underline; text-underline-offset:3px; }
   .choice-heading,.discard-choice { grid-template-columns:39px 1fr 1.2fr 35px; padding:9px 10px; gap:7px; }
   .discard-choice { font-size:12px; }
   .discard-choice small { display:block; }
+  .discard-choice .draw-probability { font-size:11px; }
+  .discard-choice .draw-probability>small { font-size:10px; }
   .selected-analysis { padding:13px 10px; }
   .effective-draws { gap:13px 8px; }
   .effective-draws .wait-tile { min-width:48px; }

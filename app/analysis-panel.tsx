@@ -5,6 +5,8 @@ import { shantenLabel, type PositionAnalysis, type Efficiency, type DiscardOptio
 import type { AnalysisRequest } from "../lib/analysis-request";
 import { startCalculation } from "../lib/calculation-runner";
 import { Tile } from "./tile";
+import { ProbabilityLine, ProbabilityExplanation } from "./probability";
+import { formatProbability, probabilityLabel } from "../lib/draw-probability";
 
 const eligibility = (value: boolean | null) => value === true ? "可接炮" : value === null ? "接炮待确认" : "仅自摸";
 const eligibilityClass = (value: boolean | null) => value === true ? "can-discard" : value === null ? "pending" : "self-only";
@@ -43,7 +45,7 @@ function ContinuationCard({ hand, context, known, tile, upper }: { hand: number[
   const { result, loading, error } = useCalculation<Continuation | null>({ action: "draw", hand, context, known, tile });
   return <div className="continuation" aria-live="polite"><h4>如果摸入 {TILE_NAMES[tile]}</h4>{loading && <p>正在比较后续打法…</p>}{error && <p role="alert">{error}</p>}
     {result?.win && <WinCard win={result.win} />}
-    {result && !result.win && <><p>下面已扣除本次摸牌及先前弃牌；进张数不是胡牌概率。</p><div className="continuation-options">{result.options.map((option, index) => <div className={index === 0 ? "preferred" : ""} key={option.discard}><div className="continuation-head"><span>{index === 0 ? "优先比较" : "备选"}</span><span>打</span><Tile id={option.discard} compact /><b>{shantenLabel(option.shanten.minimum)}</b><span>{upper ? "≤ " : ""}{option.outs} 张{option.shanten.minimum === 0 ? "胡牌进张" : "有效进张"}</span></div>{option.shanten.minimum === 0 ? <WaitTiles waits={option.waits} upper={upper} /> : <div className="followup-tiles">{option.draws.map(draw => <span key={draw.tile} title={`${TILE_NAMES[draw.tile]}：${draw.remaining}张`}><Tile id={draw.tile} compact /><small>{upper ? "≤" : ""}{draw.remaining}</small></span>)}</div>}{option.outs === 0 && <p className="dead-note">当前降低向听数的进张均无已知剩余，需先改良牌型。</p>}</div>)}</div></>}
+    {result && !result.win && <><p>下面已扣除本次摸牌及先前弃牌；概率针对再下一张非花摸牌，不是连续两次进张的概率。</p><div className="continuation-options">{result.options.map((option, index) => <div className={index === 0 ? "preferred" : ""} key={option.discard}><div className="continuation-head"><span>{index === 0 ? "优先比较" : "备选"}</span><span>打</span><Tile id={option.discard} compact /><b>{shantenLabel(option.shanten.minimum)}</b><span>{upper ? "≤ " : ""}{option.outs} 张{option.shanten.minimum === 0 ? "胡牌进张" : "有效进张"}<ProbabilityLine value={option} /></span></div>{option.shanten.minimum === 0 ? <WaitTiles waits={option.waits} upper={upper} /> : <div className="followup-tiles">{option.draws.map(draw => <span key={draw.tile} title={`${TILE_NAMES[draw.tile]}：${draw.remaining}张`}><Tile id={draw.tile} compact /><small>{upper ? "≤" : ""}{draw.remaining}</small></span>)}</div>}{option.outs === 0 && <p className="dead-note">当前降低向听数的进张均无已知剩余，需先改良牌型。</p>}</div>)}</div></>}
     {result === null && <p>这张牌已无已知剩余，不能作为可摸入分支。</p>}
   </div>;
 }
@@ -58,6 +60,7 @@ function EfficiencyDetails({ value, hand, context, known, upper }: { value: Effi
   const [selected, setSelected] = useState<number | null>(null);
   return <div className="efficiency-details">
     <Breakdown value={value} />
+    <ProbabilityExplanation value={value} />
     {value.shanten.minimum === 0 ? <><WaitTiles waits={value.waits} upper={upper} /><details className="row-reasons"><summary>查看各牌有番依据</summary><div className="fan-explain">{value.waits.map(w => <div key={w.tile}><b>{TILE_NAMES[w.tile]}</b><span>{eligibility(w.discardWin)}</span><p>{w.fans.join(" · ") || (w.discardWin === null ? "缺少副露信息，尚不能确认有番。" : "没有已确认的番，可自摸。")}</p></div>)}</div></details></> : <>
       <p className="draw-help">有效进张：摸入并合理弃牌后可变为{shantenLabel(value.shanten.minimum - 1)}。点牌查看后续打法。</p>
       <div className="wait-list effective-draws">{value.draws.map(draw => <div className={`wait-tile ${selected === draw.tile ? "selected-draw" : ""} ${draw.remaining === 0 ? "exhausted" : ""}`} key={draw.tile}><Tile id={draw.tile} compact muted={draw.remaining === 0} action="查看摸入" onClick={() => setSelected(selected === draw.tile ? null : draw.tile)} /><span>{upper ? "≤ " : ""}{draw.remaining} 张</span>{draw.remaining === 0 && <i className="pending">已见尽</i>}</div>)}</div>
@@ -77,7 +80,7 @@ function DiscardResults({ options, hand, context, upper }: { options: DiscardOpt
   const tied = options.filter(o => o.shanten.minimum === best.shanten.minimum && o.outs === best.outs && o.discardOuts === best.discardOuts && o.liveKinds === best.liveKinds);
   return <>
     <div className="result-summary"><div><small>先比较向听数，再比较有效进张 · 进攻牌效</small><h3>{best.outs === 0 ? "结构最接近，但直接进张已见尽" : tied.length > 1 ? "有并列优先的弃牌方案" : `建议优先打出 ${TILE_NAMES[best.discard]}`}</h3><p>打出后{shantenLabel(best.shanten.minimum)}，{best.liveKinds} 种有剩余的{best.shanten.minimum === 0 ? "胡牌进张" : best.shanten.minimum === 1 ? "进听牌" : "降向听进张"}，合计{upper ? "最多 " : ""}{best.outs} 张。</p>{best.outs === 0 && <p>这不是可直接推进的推荐，请查看改良牌及其他弃牌方案。</p>}{tied.length > 1 && <p>并列：{tied.map(o => TILE_NAMES[o.discard]).join("、")}。可展开比较后续听口；不把牌序当作优劣。</p>}</div><Tile id={best.discard} /></div>
-    <div className="discard-choices" role="group" aria-label="比较所有弃牌"><div className="choice-heading"><span>打出</span><span>打后状态</span><span>有效进张</span><span>详情</span></div>{options.map(option => <button type="button" className={`discard-choice ${option.discard === active.discard ? "active" : ""}`} aria-pressed={option.discard === active.discard} onClick={() => setSelected(option.discard)} key={option.discard} aria-label={`比较打${TILE_NAMES[option.discard]}，${shantenLabel(option.shanten.minimum)}，${option.outs}张进张`}><Tile id={option.discard} compact /><b>{shantenLabel(option.shanten.minimum)}</b><span><strong>{upper ? "≤ " : ""}{option.outs}</strong> 张 <small>／{option.liveKinds} 种</small></span><span>{option.discard === active.discard ? "展开中" : "查看"}</span></button>)}</div>
+    <div className="discard-choices" role="group" aria-label="比较所有弃牌"><div className="choice-heading"><span>打出</span><span>打后状态</span><span>有效进张 / 概率</span><span>详情</span></div>{options.map(option => <button type="button" className={`discard-choice ${option.discard === active.discard ? "active" : ""}`} aria-pressed={option.discard === active.discard} onClick={() => setSelected(option.discard)} key={option.discard} aria-label={`比较打${TILE_NAMES[option.discard]}，${shantenLabel(option.shanten.minimum)}，${option.outs}张进张，${probabilityLabel(option.shanten.minimum)}${formatProbability(option.probability)}，${option.probability.rough ? "粗略估算" : "估算"}`}><Tile id={option.discard} compact /><b>{shantenLabel(option.shanten.minimum)}</b><span><strong>{upper ? "≤ " : ""}{option.outs}</strong> 张 <small>／{option.liveKinds} 种</small><ProbabilityLine value={option} /></span><span>{option.discard === active.discard ? "展开中" : "查看"}</span></button>)}</div>
     <div className="selected-analysis"><h3>打出 {TILE_NAMES[active.discard]} 之后</h3><EfficiencyDetails key={active.discard} value={active} hand={afterDiscard} context={context} known={knownCounts(hand, context)} upper={upper} /></div>
   </>;
 }
@@ -100,7 +103,7 @@ export default function AnalysisPanel({ hand, context }: { hand: number[]; conte
       {result.mode === "win" && result.win && <><WinCard win={result.win} /><ContinueAfterWin hand={hand} context={context} upper={upper} /></>}
       {result.mode === "waiting" && result.efficiency && <><div className="result-summary"><div><small>当前手牌状态</small><h3>{shantenLabel(result.efficiency.shanten.minimum)}</h3><p>{result.efficiency.shanten.minimum === 0 ? "下方为可组成胡牌牌型的牌，接炮资格分别标注。" : `最少还需 ${result.efficiency.shanten.minimum} 次有效进牌并合理弃牌才能听牌；不是保证再摸这些轮数就能听。`}</p></div><div className="big-number">{upper && <small>≤</small>}{result.efficiency.outs}<span>张</span></div></div><EfficiencyDetails value={result.efficiency} hand={hand} context={context} known={knownCounts(hand, context)} upper={upper} /></>}
       {result.mode === "discard" && result.options && <DiscardResults options={result.options} hand={hand} context={context} upper={upper} />}
-      {result.mode !== "invalid" && <p className="remaining-note">有效进张 = 能降低结构向听数的摸牌；按每种牌最多四张扣除手牌、已录副露、可见牌和分析中打出的牌。同种进张只计一次。未录副露、其他可见牌及对手暗手未扣除，数值不等于牌墙实际张数或胡牌概率。默认比较摸牌进攻效率，不预测他人出牌、吃碰机会或放炮风险；后续听口与改良牌需展开比较。</p>}
+      {result.mode !== "invalid" && <p className="remaining-note">有效进张 = 能降低结构向听数的摸牌；按每种牌最多四张扣除手牌、已录副露、可见牌和分析中打出的牌，同种进张只计一次。概率按“有效进张 ÷ 未明确记录的非花牌”估算，假设未记录牌均匀分布；副露未填全时为粗略估算。数值不是牌墙实测概率或最终胡牌胜率。排序仍先比较向听数，再比较进张；不预测他人出牌、吃碰机会或放炮风险。</p>}
     </>}
   </section>;
 }
