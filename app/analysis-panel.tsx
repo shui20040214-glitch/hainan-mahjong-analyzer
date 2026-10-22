@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { knownCounts, TILE_NAMES, type HainanContext, type WaitResult, type WinAnalysis } from "../lib/hainan-mahjong";
 import { shantenLabel, type PositionAnalysis, type Efficiency, type DiscardOption, type Continuation, type Improvement } from "../lib/mahjong-efficiency";
-import type { AnalysisRequest } from "../lib/efficiency.worker";
+import type { AnalysisRequest } from "../lib/analysis-request";
+import { startCalculation } from "../lib/calculation-runner";
 import { Tile } from "./tile";
 
 const eligibility = (value: boolean | null) => value === true ? "可接炮" : value === null ? "接炮待确认" : "仅自摸";
@@ -12,14 +13,10 @@ function useCalculation<T>(request: AnalysisRequest | null) {
   const [reply, setReply] = useState<{ key: string; result?: T; error?: string }>();
   useEffect(() => {
     if (key === "null") return;
-    let worker: Worker | undefined;
-    try {
-      worker = new Worker(new URL("../lib/efficiency.worker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = event => setReply({ key, ...event.data });
-      worker.onerror = () => setReply({ key, error: "牌效计算未能启动，请刷新页面重试。" });
-      worker.postMessage(JSON.parse(key));
-    } catch { setReply({ key, error: "当前浏览器无法启动牌效计算，请换用支持 Web Worker 的浏览器。" }); }
-    return () => worker?.terminate();
+    return startCalculation(JSON.parse(key), () => {
+      if (typeof Worker === "undefined") return null;
+      return new Worker(new URL("../lib/efficiency.worker.ts", import.meta.url), { type: "module" });
+    }, response => setReply({ key, result: response.result as T | undefined, error: response.error }));
   }, [key]);
   return { result: reply?.key === key ? reply.result : undefined, error: reply?.key === key ? reply.error : undefined, loading: key !== "null" && reply?.key !== key };
 }
