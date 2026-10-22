@@ -4,8 +4,10 @@ export type Meld = { id: string; type: MeldType; tiles: number[] };
 export type HainanContext = { seatWind: Wind; roundWind: Wind; flowers: number[]; melds: Meld[]; visible: number[] };
 type ShapeMeld = { kind: "sequence" | "triplet"; tile: number; open: boolean };
 type Decomposition = { pair: number | null; melds: ShapeMeld[]; special?: "seven-pairs" | "thirteen-orphans" };
-export type WinAnalysis = { structuralWin: boolean; discardWin: boolean; selfDrawWin: boolean; fans: string[]; shape: string };
-export type WaitResult = { tile: number; remaining: number; discardWin: boolean; selfDrawWin: boolean; fans: string[]; shape: string };
+// null means omitted melds could supply a fan; it does not mean self-draw only.
+export type WinAnalysis = { structuralWin: boolean; discardWin: boolean | null; selfDrawWin: boolean; fans: string[]; shape: string; unknownMelds: number };
+export type WaitResult = { tile: number; remaining: number; discardWin: boolean | null; selfDrawWin: boolean; fans: string[]; shape: string; unknownMelds: number };
+export type HandState = { mode: "waiting" | "discard" | "invalid"; unknownMelds: number; error: string };
 
 const WIND_TILE: Record<Wind, number> = { east: 27, south: 28, west: 29, north: 30 };
 const MATCHING_FLOWERS: Record<Wind, number[]> = { east: [0, 4], south: [1, 5], west: [2, 6], north: [3, 7] };
@@ -18,9 +20,38 @@ const isSuited = (tile: number) => tile < 27;
 const is258 = (tile: number) => isSuited(tile) && [1, 4, 7].includes(tile % 9);
 const fixedShapes = (melds: Meld[]): ShapeMeld[] => melds.map((meld) => ({ kind: meld.type === "chow" ? "sequence" : "triplet", tile: meld.tiles[0], open: meld.type !== "kong-concealed" }));
 
+export function resolveHandState(handTotal: number, recordedMelds: number): HandState {
+  if (!Number.isInteger(handTotal) || handTotal < 1 || handTotal > 14 || handTotal % 3 === 0) {
+    return { mode: "invalid", unknownMelds: 0, error: "输入 1、4、7、10、13 张看听牌；2、5、8、11、14 张比较弃牌。" };
+  }
+  const mode = handTotal % 3 === 1 ? "waiting" : "discard";
+  const completedTotal = handTotal + (mode === "waiting" ? 1 : 0);
+  const unknownMelds = (14 - completedTotal) / 3 - recordedMelds;
+  if (!Number.isInteger(recordedMelds) || recordedMelds < 0 || unknownMelds < 0) {
+    return { mode: "invalid", unknownMelds: 0, error: "手牌与已录副露的组数不匹配，请移除重复录入的牌或副露。" };
+  }
+  return { mode, unknownMelds, error: "" };
+}
+
+function validPosition(counts: number[], context: HainanContext) {
+  if (counts.length !== 34 || context.visible.length !== 34 || context.melds.length > 4) return false;
+  if ([...counts, ...context.visible].some((n) => !Number.isInteger(n) || n < 0 || n > 4)) return false;
+  for (const meld of context.melds) {
+    const [tile] = meld.tiles;
+    if (meld.tiles.some((id) => !Number.isInteger(id) || id < 0 || id > 33)) return false;
+    if (meld.type === "chow") {
+      if (meld.tiles.length !== 3 || tile >= 27 || tile % 9 > 6 || meld.tiles[1] !== tile + 1 || meld.tiles[2] !== tile + 2) return false;
+    } else {
+      if (!["pong", "kong-open", "kong-concealed"].includes(meld.type) || meld.tiles.length !== (meld.type === "pong" ? 3 : 4) || meld.tiles.some((id) => id !== tile)) return false;
+    }
+  }
+  return knownCounts(counts, context).every((n) => n <= 4);
+}
+
 function standardDecompositions(counts: number[], fixed: Meld[]): Decomposition[] {
-  const neededMelds = 4 - fixed.length;
-  if (neededMelds < 0 || sum(counts) !== neededMelds * 3 + 2) return [];
+  const state = resolveHandState(sum(counts), fixed.length);
+  if (state.mode !== "discard") return [];
+  const neededMelds = (sum(counts) - 2) / 3;
   const results: Decomposition[] = [];
   const working = [...counts];
   let activePair = -1;
@@ -58,7 +89,7 @@ function specialDecompositions(counts: number[], fixed: Meld[]): Decomposition[]
   return out;
 }
 
-function fanLabels(decomposition: Decomposition, counts: number[], context: HainanContext, selfDraw: boolean) {
+function fanLabels(decomposition: Decomposition, counts: number[], context: HainanContext, selfDraw: boolean, unknownMelds: number) {
   const fans = new Set<string>();
   const pair = decomposition.pair;
   const allTiles = [...counts];
@@ -68,12 +99,12 @@ function fanLabels(decomposition: Decomposition, counts: number[], context: Hain
   if (decomposition.special === "seven-pairs") fans.add("七对");
   if (decomposition.special === "thirteen-orphans") fans.add("十三幺");
   if (pair !== null && is258(pair)) fans.add("二五八作将");
-  if (!context.melds.some((meld) => meld.type !== "kong-concealed")) fans.add("门清");
+  if (unknownMelds === 0 && !context.melds.some((meld) => meld.type !== "kong-concealed")) fans.add("门清");
   const triplets = decomposition.melds.filter((meld) => meld.kind === "triplet");
   if (triplets.some((meld) => meld.tile >= 31)) fans.add("箭刻");
   if (triplets.some((meld) => meld.tile === WIND_TILE[context.seatWind])) fans.add("门风刻");
   if (triplets.some((meld) => meld.tile === WIND_TILE[context.roundWind])) fans.add("圈风刻");
-  if (!decomposition.special && decomposition.melds.length === 4) {
+  if (unknownMelds === 0 && !decomposition.special && decomposition.melds.length === 4) {
     if (decomposition.melds.every((meld) => meld.kind === "triplet")) fans.add("碰碰胡");
     const forbiddenPair = pair === null || pair >= 31 || pair === WIND_TILE[context.seatWind] || pair === WIND_TILE[context.roundWind];
     if (decomposition.melds.every((meld) => meld.kind === "sequence") && !forbiddenPair) fans.add("全顺子");
@@ -81,17 +112,21 @@ function fanLabels(decomposition: Decomposition, counts: number[], context: Hain
   const present = allTiles.map((count, tile) => count ? tile : -1).filter((tile) => tile >= 0);
   const suitedGroups = new Set(present.filter(isSuited).map((tile) => Math.floor(tile / 9)));
   const hasHonors = present.some((tile) => tile >= 27);
-  if (suitedGroups.size === 1) fans.add(hasHonors ? "混一色" : "清一色");
+  if (unknownMelds === 0 && suitedGroups.size === 1) fans.add(hasHonors ? "混一色" : "清一色");
   return [...fans];
 }
 
 export function analyzeWin(counts: number[], context: HainanContext, selfDraw: boolean): WinAnalysis {
+  const state = resolveHandState(sum(counts), context.melds.length);
+  const noWin: WinAnalysis = { structuralWin: false, discardWin: false, selfDrawWin: false, fans: [], shape: "未成牌", unknownMelds: state.unknownMelds };
+  if (state.mode !== "discard" || !validPosition(counts, context)) return noWin;
   const decompositions = [...standardDecompositions(counts, context.melds), ...specialDecompositions(counts, context.melds)];
-  if (!decompositions.length) return { structuralWin: false, discardWin: false, selfDrawWin: false, fans: [], shape: "未成牌" };
-  const scored = decompositions.map((decomposition) => ({ decomposition, fans: fanLabels(decomposition, counts, context, selfDraw) })).sort((a, b) => b.fans.length - a.fans.length);
+  if (!decompositions.length) return noWin;
+  const scored = decompositions.map((decomposition) => ({ decomposition, fans: fanLabels(decomposition, counts, context, selfDraw, state.unknownMelds) })).sort((a, b) => b.fans.length - a.fans.length);
   const best = scored[0];
   const shape = best.decomposition.special === "seven-pairs" ? "七对" : best.decomposition.special === "thirteen-orphans" ? "十三幺" : "四面子一将";
-  return { structuralWin: true, selfDrawWin: true, discardWin: best.fans.some((fan) => fan !== "自摸"), fans: best.fans, shape };
+  const discardWin = best.fans.some((fan) => fan !== "自摸") ? true : state.unknownMelds > 0 ? null : false;
+  return { structuralWin: true, selfDrawWin: true, discardWin, fans: best.fans, shape: state.unknownMelds ? "手牌结构成牌" : shape, unknownMelds: state.unknownMelds };
 }
 
 export function knownCounts(hand: number[], context: HainanContext) {
@@ -101,17 +136,33 @@ export function knownCounts(hand: number[], context: HainanContext) {
 }
 
 export function findWaits(hand: number[], context: HainanContext, known = knownCounts(hand, context)): WaitResult[] {
+  if (resolveHandState(sum(hand), context.melds.length).mode !== "waiting" || !validPosition(hand, context)) return [];
   const waits: WaitResult[] = [];
+  // Visible/discarded copies affect availability, not the structural wait.
+  const shapeContext = { ...context, visible: Array(34).fill(0) };
+  const owned = knownCounts(hand, shapeContext);
   for (let tile = 0; tile < 34; tile++) {
-    const remaining = 4 - known[tile];
-    if (remaining <= 0) continue;
+    const remaining = Math.max(0, 4 - known[tile]);
+    if (owned[tile] >= 4) continue;
     const candidate = [...hand]; candidate[tile]++;
-    const self = analyzeWin(candidate, context, true);
+    const self = analyzeWin(candidate, shapeContext, true);
     if (!self.structuralWin) continue;
-    const discard = analyzeWin(candidate, context, false);
-    waits.push({ tile, remaining, discardWin: discard.discardWin, selfDrawWin: true, fans: discard.discardWin ? discard.fans : self.fans, shape: self.shape });
+    const discard = analyzeWin(candidate, shapeContext, false);
+    waits.push({ tile, remaining, discardWin: discard.discardWin, selfDrawWin: true, fans: discard.fans, shape: self.shape, unknownMelds: self.unknownMelds });
   }
   return waits;
+}
+
+export function analyzeDiscards(hand: number[], context: HainanContext) {
+  if (resolveHandState(sum(hand), context.melds.length).mode !== "discard" || !validPosition(hand, context)) return [];
+  // Keep the discarded tile in known counts: it never returns to the wall.
+  const known = knownCounts(hand, context);
+  return hand.flatMap((count, discard) => {
+    if (!count) return [];
+    const next = [...hand]; next[discard]--;
+    const waits = findWaits(next, context, known);
+    return [{ discard, waits, selfOuts: sum(waits.map((w) => w.remaining)), discardOuts: sum(waits.filter((w) => w.discardWin === true).map((w) => w.remaining)), unknownOuts: sum(waits.filter((w) => w.discardWin === null).map((w) => w.remaining)) }];
+  }).sort((a, b) => b.selfOuts - a.selfOuts || b.discardOuts - a.discardOuts || b.waits.length - a.waits.length || a.discard - b.discard);
 }
 
 export const meldLabel = (type: MeldType) => ({ chow: "吃", pong: "碰", "kong-open": "明杠", "kong-concealed": "暗杠" } as const)[type];
