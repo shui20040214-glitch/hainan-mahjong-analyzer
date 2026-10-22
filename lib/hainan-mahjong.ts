@@ -5,7 +5,7 @@ export type HainanContext = { seatWind: Wind; roundWind: Wind; flowers: number[]
 type ShapeMeld = { kind: "sequence" | "triplet"; tile: number; open: boolean };
 type Decomposition = { pair: number | null; melds: ShapeMeld[]; special?: "seven-pairs" | "thirteen-orphans" };
 // null means omitted melds could supply a fan; it does not mean self-draw only.
-export type WinAnalysis = { structuralWin: boolean; discardWin: boolean | null; selfDrawWin: boolean; fans: string[]; shape: string; unknownMelds: number };
+export type WinAnalysis = { structuralWin: boolean; discardWin: boolean | null; selfDrawWin: boolean; fans: string[]; shape: string; unknownMelds: number; groups?: { label: string; tiles: number[] }[] };
 export type WaitResult = { tile: number; remaining: number; discardWin: boolean | null; selfDrawWin: boolean; fans: string[]; shape: string; unknownMelds: number };
 export type HandState = { mode: "waiting" | "discard" | "invalid"; unknownMelds: number; error: string };
 
@@ -33,7 +33,7 @@ export function resolveHandState(handTotal: number, recordedMelds: number): Hand
   return { mode, unknownMelds, error: "" };
 }
 
-function validPosition(counts: number[], context: HainanContext) {
+export function validPosition(counts: number[], context: HainanContext) {
   if (counts.length !== 34 || context.visible.length !== 34 || context.melds.length > 4) return false;
   if ([...counts, ...context.visible].some((n) => !Number.isInteger(n) || n < 0 || n > 4)) return false;
   for (const meld of context.melds) {
@@ -126,7 +126,18 @@ export function analyzeWin(counts: number[], context: HainanContext, selfDraw: b
   const best = scored[0];
   const shape = best.decomposition.special === "seven-pairs" ? "七对" : best.decomposition.special === "thirteen-orphans" ? "十三幺" : "四面子一将";
   const discardWin = best.fans.some((fan) => fan !== "自摸") ? true : state.unknownMelds > 0 ? null : false;
-  return { structuralWin: true, selfDrawWin: true, discardWin, fans: best.fans, shape: state.unknownMelds ? "手牌结构成牌" : shape, unknownMelds: state.unknownMelds };
+  const groups: { label: string; tiles: number[] }[] = [];
+  if (best.decomposition.special === "seven-pairs") {
+    counts.forEach((count, tile) => { for (let n = 0; n < count / 2; n++) groups.push({ label: "对子", tiles: [tile,tile] }); });
+  } else if (best.decomposition.special === "thirteen-orphans") {
+    groups.push({ label: "十三幺", tiles: ORPHANS });
+    groups.push({ label: "重张", tiles: [ORPHANS.find(tile => counts[tile] === 2)!] });
+  } else {
+    for (const meld of context.melds) groups.push({ label: meldLabel(meld.type), tiles: meld.tiles });
+    for (const meld of best.decomposition.melds.slice(context.melds.length)) groups.push({ label: meld.kind === "sequence" ? "顺子" : "刻子", tiles: meld.kind === "sequence" ? [meld.tile,meld.tile+1,meld.tile+2] : [meld.tile,meld.tile,meld.tile] });
+    if (best.decomposition.pair !== null) groups.push({ label: "将", tiles: [best.decomposition.pair,best.decomposition.pair] });
+  }
+  return { structuralWin: true, selfDrawWin: true, discardWin, fans: best.fans, shape: state.unknownMelds ? "手牌结构成牌" : shape, unknownMelds: state.unknownMelds, groups };
 }
 
 export function knownCounts(hand: number[], context: HainanContext) {
