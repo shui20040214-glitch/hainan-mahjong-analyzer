@@ -28,6 +28,8 @@ export default function Home() {
   const [inputMode, setInputMode] = useState<"hand" | "visible" | "meld">("hand");
   const [meldType, setMeldType] = useState<MeldType>("chow");
   const [notice, setNotice] = useState("");
+  const [activeSuit, setActiveSuit] = useState("万");
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const context: HainanContext = useMemo(() => ({ seatWind, roundWind, flowers, melds, visible }), [seatWind, roundWind, flowers, melds, visible]);
   const handTotal = hand.reduce((sum, count) => sum + count, 0);
@@ -54,22 +56,39 @@ export default function Home() {
   function reset() {
     setHand(emptyCounts()); setVisible(emptyCounts()); setMelds([]); setFlowers([]);
     setSeatWind("east"); setRoundWind("east"); setInputMode("hand"); setNotice("");
+    setConfirmReset(false);
+  }
+  async function shareWebsite() {
+    const url = `${window.location.origin}${window.location.pathname}`;
+    try {
+      if (navigator.share) await navigator.share({ title: "海南麻将听牌分析器", url });
+      else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        setNotice("网站链接已复制，可以发给朋友打开使用。");
+      } else setNotice(`请复制网站地址分享：${url}`);
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) setNotice(`可复制网站地址分享：${url}`);
+    }
   }
   function loadExample(kind: "efficiency" | "waiting" | "win") {
     const example = emptyCounts();
     const examples = { efficiency: [1,1,2,10,11,11,12,17], waiting: [0,1,2,12,13,24,24], win: [0,1,2,9,10,11,22,22] };
     examples[kind].forEach((tile) => example[tile]++);
     setHand(example); setVisible(emptyCounts()); setMelds([]); setFlowers([]); setSeatWind("east"); setRoundWind("east"); setInputMode("hand");
+    setConfirmReset(false);
     setNotice({ efficiency: "8 张牌效示例：比较所有弃牌，点有效进张查看后续打法。", waiting: "7 张听牌示例：无需录入副露，直接听三筒、六筒。", win: "8 张成牌示例：成牌结果优先，不再默认提醒弃牌。" }[kind]);
   }
 
   return <main className="app-shell">
+    <a className="skip-link" href="#tile-entry">跳到选牌</a>
     <header className="masthead">
-      <div className="brand-seal">琼</div><div><p>HAINAN MAHJONG ANALYZER</p><h1>海南麻将听牌分析器</h1><span className="tagline">选好手牌，听什么一眼就知道。</span></div>
-      <div className="header-actions"><button type="button" onClick={() => loadExample("efficiency")}>牌效示例</button><button type="button" onClick={() => loadExample("waiting")}>听牌示例</button><button type="button" onClick={() => loadExample("win")}>成牌示例</button><button type="button" onClick={reset}>全部重置</button></div>
+      <div className="brand-seal" aria-hidden="true">琼</div><div className="brand-copy"><p>HAINAN MAHJONG ANALYZER</p><h1>海南麻将听牌分析器</h1><span className="tagline">选好手牌，听什么一眼就知道。</span></div>
+      <div className="header-actions"><details className="example-menu"><summary>试试示例</summary><div><button type="button" onClick={() => loadExample("efficiency")}>未成型牌效</button><button type="button" onClick={() => loadExample("waiting")}>听牌示例</button><button type="button" onClick={() => loadExample("win")}>成牌示例</button></div></details><button type="button" onClick={shareWebsite}>分享网站</button><button type="button" onClick={() => { if (handTotal || melds.length || visible.some(Boolean) || flowers.length || seatWind !== "east" || roundWind !== "east") setConfirmReset(true); else reset(); }}>清空本局</button></div>
     </header>
+    <div className="quick-guide"><span>① 点牌录入</span><span>② 自动分析</span><span>③ 查看进张</span><small>副露选填 · 本机计算</small></div>
+    {confirmReset && <div className="reset-confirmation" role="group" aria-label="确认清空本局"><p>清空当前手牌、副露和牌局条件？</p><div><button type="button" onClick={() => setConfirmReset(false)}>保留本局</button><button type="button" onClick={reset}>确认清空</button></div></div>}
 
-    <section className="entry-panel" aria-labelledby="entry-title">
+    <section className="entry-panel" id="tile-entry" aria-labelledby="entry-title" tabIndex={-1}>
       <div className="entry-head"><div className="panel-title"><span>01</span><div><h2 id="entry-title">选择你的手牌</h2><p>副露可以不填 · 点牌加入，点手牌撤回</p></div></div>
         <div className="mode-tabs" role="group" aria-label="录入目标">
           <button type="button" aria-pressed={inputMode === "hand"} className={inputMode === "hand" ? "active" : ""} onClick={() => setInputMode("hand")}>手牌 <b>{handTotal} 张</b></button>
@@ -79,12 +98,13 @@ export default function Home() {
       </div>
       {inputMode === "meld" && <div className="meld-types">{meldTypes.map((type) => <button type="button" aria-pressed={meldType === type} className={meldType === type ? "active" : ""} onClick={() => setMeldType(type)} key={type}>{meldLabel(type)}</button>)}<span>{meldType === "chow" ? "点顺子的第一张" : `点要${meldLabel(meldType)}的牌`}；不用填满也可分析</span></div>}
       {inputMode === "visible" && <p className="input-hint">录入牌河和他人已亮出的牌；不要重复计入自己的手牌、副露，或已被吃碰拿走的牌。</p>}
-      <div className="tile-picker">{groups.map((group) => <div className="tile-group" key={group.label}><span className="group-label">{group.label}</span><div>{group.ids.map((tile) => <Tile id={tile} count={inputMode === "hand" ? hand[tile] : inputMode === "visible" ? visible[tile] : undefined} muted={known[tile] >= 4} onClick={() => addTile(tile)} key={tile} />)}</div></div>)}</div>
+      <div className="suit-picker" role="group" aria-label="选择牌的花色">{groups.map(group => <button type="button" aria-pressed={activeSuit === group.label} className={activeSuit === group.label ? "active" : ""} onClick={() => setActiveSuit(group.label)} key={group.label}>{group.label}<small>{group.label === "字" ? "东南西北中发白" : "一至九"}</small></button>)}</div>
+      <div className="tile-picker">{groups.map((group) => <div className={`tile-group ${activeSuit === group.label ? "selected-suit" : ""}`} key={group.label}><span className="group-label">{group.label}</span><div>{group.ids.map((tile) => <Tile id={tile} count={inputMode === "hand" ? hand[tile] : inputMode === "visible" ? visible[tile] : undefined} muted={known[tile] >= 4} onClick={() => addTile(tile)} key={tile} />)}</div></div>)}</div>
       <p className="entry-help">1、4、7、10、13 张：看向听与进张 <span>／</span> 2、5、8、11、14 张：先判胡，再比较弃牌</p>
       {notice && <div className="notice" role="status">{notice}</div>}
     </section>
 
-    <section className="table-state" aria-label="已录入牌面">
+    <section className="table-state" id="my-hand" aria-label="已录入牌面" tabIndex={-1}>
       <div className="state-block hand-state"><div className="state-label"><span>我的手牌</span><b>{handTotal} 张 · 点击撤回</b></div>
         <div className="state-tiles">{handTotal ? hand.flatMap((count, tile) => Array.from({ length: count }, (_, index) => <Tile id={tile} compact action="移除" onClick={() => setHand((current) => current.map((n, id) => id === tile ? Math.max(0, n - 1) : n))} key={`${tile}-${index}`} />)) : <em>从上方选牌，或载入示例开始</em>}</div>
       </div>
@@ -106,6 +126,7 @@ export default function Home() {
       <p className="optional-help">当前：{windName(seatWind)}位 · {windName(roundWind)}风圈 · {flowers.length ? flowers.map((id) => FLOWER_NAMES[id]).join("、") : "未录花牌"}。副露和可见牌在上方切换录入。</p>
     </details>
     <details className="rule-note"><summary>计算规则、向听数与“待确认”</summary><p>普通牌枚举所有合法面子与将牌组合；完整暗手同时比较七对、十三幺。沿用本工具规则：四张同牌可计作七对中的两对。短手牌缺少的部分视为已完成面子，不要求补录副露，也不套用七对或十三幺。未知副露不会自动当作门清，不能据此确认全顺子、碰碰胡、清一色或混一色。</p><p>已听为零向听；一向听表示最少还需一次有效摸牌并合理弃牌才能听牌，以此类推。向听数是结构距离，不是轮数预测。可见牌影响剩余数，不会抹去已经形成但进张已见尽的结构听牌。</p><p>已知二五八作将、箭刻、门风刻、圈风刻或本位花可以确认有番。资料不足且没有已知番时显示“接炮待确认”；仅在资料完整且无番时显示“仅自摸”。暗杠按不破门清处理。抢杠等牌局事件不纳入静态牌效计算。</p></details>
-    <footer>海南有番麻将 · 牌面素材 <a href="https://github.com/FluffyStuff/riichi-mahjong-tiles" target="_blank" rel="noreferrer">FluffyStuff（CC0）</a></footer>
+    <footer><p>海南有番麻将 · 学习与复盘工具</p><p>手牌在当前页面内计算；刷新后需重新录入。概率为估算，具体玩法以同桌约定为准。</p><p>牌面素材 <a href="https://github.com/FluffyStuff/riichi-mahjong-tiles" target="_blank" rel="noreferrer">FluffyStuff（CC0）</a></p></footer>
+    <nav className="mobile-navigation" aria-label="页面快捷导航"><a href="#tile-entry"><span>选牌</span><small>万 · 筒 · 条 · 字</small></a><a href="#my-hand"><span>我的手牌 <b>{handTotal}</b></span><small>点击牌面撤回</small></a><a href="#analysis-results"><span>查看分析</span><small>听牌 · 牌效 · 概率</small></a></nav>
   </main>;
 }
