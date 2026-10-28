@@ -32,6 +32,22 @@ pnpm exec tsc --noEmit
 pnpm build
 ```
 
+## 独立静态部署
+
+同一套手机界面与计算代码也可生成不依赖 Sites 登录或服务器运行时的静态网站：
+
+```sh
+pnpm build:static
+pnpm test:static
+pnpm preview:static
+```
+
+产物在 `dist-static/`，包括 `index.html`、JavaScript、CSS、计算 Worker 和麻将牌面；上传该目录内的文件到域名根目录。它不是原 Sites 构建的 `dist/client/`，不要混用这两个目录。`preview:static` 仅用于本机检查，不是公网服务器。
+
+以支持静态文件的腾讯云托管产品为例，可使用文件夹或 ZIP 上传。ZIP 的根目录必须直接含 `index.html`。如使用 Git 构建，命令为 `pnpm build:static`、输出目录为 `dist-static`，并使用符合本项目 Node.js 和 pnpm 要求的运行环境。
+
+独立部署准备及验收见 [部署清单](docs/standalone-deployment.md)。生成部署包和推送 GitHub 都不等于已发布；域名、HTTPS 及目标手机网络仍须实际配置与验证。此构建保留本地计算和刷新后重置的行为，不额外增加云数据库或离线缓存。
+
 ## 主要代码
 
 | 位置 | 用途 |
@@ -47,7 +63,7 @@ pnpm build
 
 ## 版本与发布
 
-功能在 `feature/` 分支开发，问题修复使用 `fix/` 分支。测试通过后合并到稳定分支，再同步 GitHub 并发布。当前本地稳定分支为 `master`，GitHub 稳定分支为 `main`。
+新工作在 `codex/` 分支开发，保留已有 `feature/` 和 `fix/` 历史分支。测试通过后合并到稳定分支，再同步 GitHub 并发布。当前本地稳定分支为 `master`，GitHub 稳定分支为 `main`。
 
 GitHub 仓库保持私有；网站访问权限由 Sites 独立管理。推送 GitHub 不会自动部署网站。`.openai/hosting.json` 保留现有 Site 身份，生产包由 Sites 工作流构建、保存版本后发布。
 
