@@ -1,0 +1,6 @@
+{
+  "nodeVersion": "24.5.0",
+  "installCommand": "pnpm install --frozen-lockfile --prod=false",
+  "buildCommand": "pnpm build:static",
+  "outputDirectory": "dist-static"
+}
