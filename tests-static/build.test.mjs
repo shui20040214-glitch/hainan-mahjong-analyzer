@@ -4,12 +4,28 @@ import test from "node:test";
 import vm from "node:vm";
 
 const output = new URL("../dist-static/", import.meta.url);
+const root = new URL("../", import.meta.url);
 const context = () => ({ seatWind: "east", roundWind: "east", flowers: [], melds: [], visible: Array(34).fill(0) });
 const counts = tiles => {
   const hand = Array(34).fill(0);
   for (const tile of tiles) hand[tile]++;
   return hand;
 };
+
+test("static deployment does not trigger the Next.js server adapter", async () => {
+  // EdgeOne also scans the repository, independently of the Vite UI preset.
+  // An empty next.config.ts is enough to activate its OpenNext build hook.
+  const files = await readdir(root);
+  assert.deepEqual(files.filter(name => /^next\.config\.[cm]?[jt]s$/.test(name)), []);
+  const manifest = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
+  const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
+  assert.equal(dependencies.next, undefined);
+  assert.equal(dependencies["@edgeone/opennextjs-pages"], undefined);
+  const deployment = JSON.parse(await readFile(new URL("edgeone.json", root), "utf8"));
+  assert.equal(deployment.buildCommand, "pnpm build:static");
+  assert.equal(deployment.outputDirectory, "dist-static");
+  assert.match(manifest.scripts["build:static"], /--config vite\.static\.config\.ts$/);
+});
 
 async function builtWorker() {
   const names = await readdir(new URL("assets/", output));

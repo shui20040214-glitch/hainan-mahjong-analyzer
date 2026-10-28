@@ -1,6 +1,6 @@
 # 独立网站部署清单
 
-当前状态：已准备独立静态构建；尚未开通新托管服务或购买域名，原 Sites 网站不因该分支自动改变。
+当前状态：已连接腾讯云 EdgeOne Git 项目，首次部署在 Vite 编译成功后因误加载 Next.js 适配器失败；本次修复需由新一轮云端部署确认。尚未购买域名或付费资源，原 Sites 网站不因该分支自动改变。
 
 ## 项目产物
 
@@ -11,6 +11,16 @@
 - 保留 `tiles/LICENSE.md`。ZIP 根目录直接包含 `index.html`，不套额外的 `dist-static/` 文件夹。
 - 若需要 GitHub 提交后自动部署，首次创建项目应选择“导入 Git 仓库”。EdgeOne 的“直接上传”项目目前不能直接切换到 Git 集成，之后需要新建 Git 项目。ZIP 适用于手动版本发布，不自动跟随 GitHub 更新。
 - EdgeOne 创建页使用 Vite 预设、根目录 `./`、生产分支 `codex/standalone-static-web`。仓库内的 `edgeone.json` 固定平台预装的 Node.js 24.5.0、锁文件安装、`pnpm build:static` 及 `dist-static` 输出目录，避免使用不满足本项目要求的旧版 Node.js。
+
+## Next.js 适配器误识别排查
+
+首次部署 `dp022jswosuc` 的 Vite 构建已成功，但自动加载的 `@edgeone/opennextjs-pages` 随后查找 `.next/required-server-files.json` 并报错。独立网站不生成也不需要这个 Next.js 服务端文件。
+
+核对 [EdgeOne CLI 1.6.47 公开源码](https://unpkg.com/edgeone@1.6.47/edgeone-dist/cli.js)，其插件检测会把根目录存在 `next.config.ts`、`next.config.js` 或 `next.config.mjs` 判为 Next.js，独立于控制台的 Vite 预设。因此移除原来只包含空对象的 `next.config.ts`，Vinext 保持默认配置；不伪造 `.next` 文件，也不改麻将算法。云端实际 CLI 版本未知，仍以重新部署日志验证修复效果。
+
+`pnpm test:static` 会检查误识别文件和直接 Next.js 依赖没有被重新引入。如果以后原 Sites 构建需要非默认配置，应在 Vinext 配置中显式传入，避免再次引入根目录 `next.config.*`。
+
+重新部署使用修复后的新提交，不重跑失败记录的旧提交。构建日志应不再加载 OpenNext 插件，最终须显示“部署成功”；仅 Vite 编译成功不代表发布完成。
 
 ## 已选区域与预算
 

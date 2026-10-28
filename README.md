@@ -65,7 +65,7 @@ pnpm preview:static
 
 新工作在 `codex/` 分支开发，保留已有 `feature/` 和 `fix/` 历史分支。测试通过后合并到稳定分支，再同步 GitHub 并发布。当前本地稳定分支为 `master`，GitHub 稳定分支为 `main`。
 
-GitHub 仓库保持私有；网站访问权限由 Sites 独立管理。推送 GitHub 不会自动部署网站。`.openai/hosting.json` 保留现有 Site 身份，生产包由 Sites 工作流构建、保存版本后发布。
+GitHub 仓库保持私有。原 Sites 网站的访问权限和发布由 Sites 独立管理，推送 GitHub 不会自动发布该站点；`.openai/hosting.json` 保留现有 Site 身份。腾讯云 EdgeOne 已连接 `codex/standalone-static-web` 分支，推送该分支可能自动触发独立静态网站部署，两条发布流程不要混用。
 
 发布记录见 [CHANGELOG.md](CHANGELOG.md)。回退时保留提交历史，生成回退提交并重新构建部署；仅回退本地代码不会改变线上网站。
 
