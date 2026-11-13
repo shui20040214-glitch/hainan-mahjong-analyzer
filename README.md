@@ -48,6 +48,17 @@ pnpm preview:static
 
 独立部署准备及验收见 [部署清单](docs/standalone-deployment.md)。生成部署包和推送 GitHub 都不等于已发布；域名、HTTPS 及目标手机网络仍须实际配置与验证。此构建保留本地计算和刷新后重置的行为，不额外增加云数据库或离线缓存。
 
+## 微信小程序
+
+原生微信小程序「琼麻牌效助手」与网站共用算法，不依赖网页嵌入或服务器：
+
+```sh
+pnpm build:miniprogram
+pnpm test:miniprogram
+```
+
+在微信开发者工具导入生成的 `dist-miniprogram/`（不要导入源码目录）；AppID 已配置。ZIP 产物在 `outputs/qiongma-wechat-miniprogram.zip`。目前需继续开发者工具编译和真机验收，尚未上传或正式发布。具体导入步骤、验收及发布边界见 [小程序说明](docs/wechat-miniprogram.md)。
+
 ## 主要代码
 
 | 位置 | 用途 |

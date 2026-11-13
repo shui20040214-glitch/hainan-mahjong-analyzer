@@ -37,6 +37,9 @@ yarn-error.log*
 
 /dist/
 /dist-static/
+/dist-miniprogram/
+# Local WeChat DevTools preferences must not be shared.
+project.private.config.json
 /.wrangler/
 /outputs/
 /work/

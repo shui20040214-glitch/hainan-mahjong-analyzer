@@ -1,0 +1,16 @@
+{
+  "description": "琼麻牌效助手：海南麻将手牌分析，本地计算",
+  "appid": "wxc6aa76296141139f",
+  "projectname": "qiongma-paixiao",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "./",
+  "setting": {
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "urlCheck": true
+  },
+  "packOptions": {
+    "ignore": [{ "type": "file", "value": "BUILD-MANIFEST.json" }]
+  }
+}

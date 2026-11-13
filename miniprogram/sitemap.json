@@ -1,0 +1,4 @@
+{
+  "desc": "搜索可用性仍取决于账号认证、备案及平台审核状态。",
+  "rules": [{ "action": "allow", "page": "pages/index/index" }]
+}

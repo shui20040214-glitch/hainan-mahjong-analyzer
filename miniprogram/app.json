@@ -1,0 +1,13 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarTitleText": "琼麻牌效助手",
+    "navigationBarBackgroundColor": "#123d31",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f4f0e7",
+    "backgroundTextStyle": "dark"
+  },
+  "workers": "workers",
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

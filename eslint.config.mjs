@@ -12,6 +12,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "dist/**",
     "dist-static/**",
+    "dist-miniprogram/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
@@ -23,6 +24,24 @@ const eslintConfig = defineConfig([
   reactHooks.configs.flat["recommended-latest"],
   jsxA11y.flatConfigs.recommended,
   next.configs["core-web-vitals"],
+  {
+    files: ["miniprogram/**/*.js"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: { App: "readonly", Page: "readonly", wx: "readonly", worker: "readonly" },
+    },
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+      "@typescript-eslint/no-unused-vars": ["error", { "caughtErrorsIgnorePattern": "^_" }],
+      // This target is not a browser; its local `model` is not window.model.
+      "no-redeclare": ["error", { "builtinGlobals": false }],
+    },
+  },
+  {
+    files: ["tests-miniprogram/**/*.mjs"],
+    // Native CommonJS modules are deliberately instantiated in the VM harness.
+    rules: { "@next/next/no-assign-module-variable": "off" },
+  },
   {
     languageOptions: {
       globals: {

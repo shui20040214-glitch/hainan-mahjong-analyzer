@@ -1,0 +1,158 @@
+<template name="tile">
+  <image class="tile-face" src="{{tile.src}}" mode="aspectFit" aria-label="{{tile.name}}" />
+</template>
+
+<template name="win-card">
+  <view class="win-card">
+    <view class="win-heading"><text class="win-seal">胡</text><view><text class="eyebrow">成牌结果优先</text><text class="win-title">已成胡牌牌型</text></view></view>
+    <text class="win-description">{{win.shape}} · 自摸可胡 · {{win.eligibility}}</text>
+    <text class="copy">{{win.fans}}</text>
+    <view class="win-groups">
+      <view class="win-group" wx:for="{{win.groups}}" wx:for-item="group" wx:key="key">
+        <text class="group-label">{{group.label}}</text>
+        <view class="inline-tiles"><template wx:for="{{group.tiles}}" wx:for-item="face" wx:key="key" is="tile" data="{{tile: face}}" /></view>
+      </view>
+    </view>
+    <text class="copy">这是当前录入牌面的成牌结果。实际胡牌还需区分自摸与接炮，无需继续弃牌来凑听牌。</text>
+  </view>
+</template>
+
+<template name="probability">
+  <view class="probability-box">
+    <view class="probability-main"><text>{{value.probabilityLabel}}</text><text class="probability-number">{{value.probabilityText}}</text></view>
+    <text class="copy">{{value.formula}}</text>
+    <text class="small-note">{{value.rough ? '粗略估算 · 副露未填全' : '按未记录牌均匀分布估算'}}；不是最终胡牌胜率。</text>
+  </view>
+</template>
+
+<view class="page-shell">
+  <view class="masthead">
+    <view class="brand-seal">琼</view>
+    <view class="brand-copy"><text class="eyebrow">HAINAN MAHJONG</text><text class="brand-title">琼麻牌效助手</text><text class="tagline">选好手牌，下一步更清楚。</text></view>
+    <view class="local-badge">本机计算</view>
+  </view>
+
+  <view class="quick-actions">
+    <button class="quick-button" bindtap="loadExample" data-kind="efficiency">牌效示例</button>
+    <button class="quick-button" bindtap="loadExample" data-kind="waiting">听牌示例</button>
+    <button class="quick-button" bindtap="loadExample" data-kind="win">成牌示例</button>
+    <button class="quick-button reset-button" bindtap="reset">清空本局</button>
+  </view>
+
+  <view class="panel entry-panel" id="entry">
+    <view class="section-heading"><text class="section-number">01</text><view><text class="section-title">点牌录入</text><text class="section-subtitle">副露选填 · 点已录入的牌可撤回</text></view></view>
+    <view class="mode-tabs">
+      <button wx:for="{{modes}}" wx:key="id" class="mode-tab {{inputMode === item.id ? 'is-active' : ''}}" data-id="{{item.id}}" bindtap="setInputMode" aria-label="录入{{item.label}}">{{item.label}}<text wx:if="{{item.id === 'hand'}}" class="tab-count">{{handTotal}}</text><text wx:else class="tab-hint">选填</text></button>
+    </view>
+    <view wx:if="{{inputMode === 'meld'}}" class="input-help">
+      <view class="meld-type-tabs"><button wx:for="{{meldTypes}}" wx:key="id" class="chip {{meldType === item.id ? 'is-active' : ''}}" data-id="{{item.id}}" bindtap="setMeldType">{{item.label}}</button></view>
+      <text>{{meldType === 'chow' ? '吃牌点顺子的第一张，如三万代表三、四、五万。' : '点击要碰或杠的牌，一次录入整组。'}} 手牌和副露不要重复录入。</text>
+    </view>
+    <text wx:if="{{inputMode === 'visible'}}" class="input-help">记录牌河和他人已亮出的牌。不要重复计入自己的手牌、副露或已被吃碰拿走的牌。</text>
+    <view class="suit-tabs"><button wx:for="{{suits}}" wx:key="id" class="suit-tab {{activeSuit === item.id ? 'is-active' : ''}}" data-id="{{item.id}}" bindtap="selectSuit" aria-label="选择{{item.label}}牌">{{item.label}}</button></view>
+    <view class="palette">
+      <button wx:for="{{palette}}" wx:key="id" class="palette-tile {{item.disabled ? 'is-exhausted' : ''}}" data-id="{{item.id}}" bindtap="addTile" disabled="{{item.disabled}}" aria-label="加入{{item.name}}，已录{{item.count}}张">
+        <view class="tile-holder"><template is="tile" data="{{tile: item}}" /><text wx:if="{{item.count}}" class="tile-count">{{item.count}}</text></view>
+        <text class="tile-name">{{item.name}}</text>
+      </button>
+    </view>
+    <view class="entry-hint"><text>1、4、7、10、13 张：向听与进张</text><text>2、5、8、11、14 张：先判胡，再比较弃牌</text></view>
+    <view wx:if="{{notice}}" class="notice" aria-role="alert">{{notice}}</view>
+  </view>
+
+  <view class="hand-table">
+    <view class="state-heading"><text>我的手牌</text><text class="state-count">{{handTotal}} 张 · 点击撤回</text></view>
+    <view wx:if="{{handTotal}}" class="hand-tiles"><button wx:for="{{handTiles}}" wx:key="key" class="hand-tile" data-id="{{item.id}}" bindtap="removeHand" aria-label="移除{{item.name}}"><template is="tile" data="{{tile: item}}" /></button></view>
+    <view wx:else class="hand-empty"><text class="empty-symbol">＋</text><text>从上方点牌，或试试示例</text></view>
+    <view wx:if="{{melds.length}}" class="table-extra">
+      <view class="state-heading"><text>已录副露</text><text class="state-count">{{melds.length}} 组</text></view>
+      <view class="recorded-melds">
+        <view wx:for="{{melds}}" wx:for-item="meld" wx:key="id" class="recorded-meld"><text class="group-label">{{meld.label}}</text><view class="inline-tiles"><template wx:for="{{meld.tiles}}" wx:for-item="face" wx:key="key" is="tile" data="{{tile: face}}" /></view><button class="remove-meld" data-id="{{meld.id}}" bindtap="removeMeld" aria-label="移除这组{{meld.label}}">×</button></view>
+      </view>
+    </view>
+    <view wx:if="{{visibleTiles.length}}" class="table-extra">
+      <view class="state-heading"><text>场上可见牌</text><text class="state-count">点击减一张</text></view>
+      <view class="visible-tiles"><button wx:for="{{visibleTiles}}" wx:key="id" class="visible-tile" data-id="{{item.id}}" bindtap="removeVisible" aria-label="移除一张可见{{item.name}}"><view class="tile-holder"><template is="tile" data="{{tile: item}}" /><text class="tile-count">{{item.count}}</text></view></button></view>
+    </view>
+  </view>
+
+  <view class="panel analysis-panel" id="analysis">
+    <view class="section-heading"><text class="section-number">02</text><view><text class="section-title">胡牌、听牌与牌效</text><text class="section-subtitle">普通牌 · 七对 · 十三幺</text></view></view>
+    <view wx:if="{{loading}}" class="status-box"><text class="status-dot">●</text><text>正在比较成牌方向与所有弃牌…</text></view>
+    <view wx:if="{{error}}" class="error-box"><text>{{error}}</text><button class="inline-action" bindtap="retryAnalysis">重新分析</button></view>
+    <block wx:if="{{result && !loading}}">
+      <view wx:if="{{result.unknownMelds}}" class="assumption-note">按手牌张数，另有 {{result.unknownMelds}} 组已完成面子未录。照常分析结构；接炮资格可能待确认，剩余张数为上限。</view>
+      <view wx:if="{{result.mode === 'invalid'}}" class="empty-result"><text class="empty-title">{{handTotal ? '再调整一下牌数' : '选好手牌，即时看牌效'}}</text><text class="copy">{{result.message}}</text></view>
+      <template wx:if="{{result.mode === 'win' && result.win}}" is="win-card" data="{{win: result.win}}" />
+      <block wx:if="{{result.mode === 'waiting' || result.mode === 'discard'}}">
+        <view class="result-summary"><text class="eyebrow">{{result.mode === 'discard' ? '先比较向听数，再比较进张' : '当前手牌状态'}}</text><text class="result-title">{{result.title}}</text><text class="copy">{{result.message}}</text><text wx:if="{{result.tiedText}}" class="tie-note">{{result.tiedText}}</text></view>
+        <view wx:if="{{result.mode === 'discard'}}" class="discard-table">
+          <view class="discard-heading"><text class="discard-face-column">打出</text><text class="discard-state-column">打后状态</text><text class="discard-efficiency-column">有效进张 / 概率</text></view>
+          <button wx:for="{{result.options}}" wx:key="discard" class="discard-row {{selectedDiscard === item.discard ? 'is-selected' : ''}}" data-id="{{item.discard}}" bindtap="selectDiscard" aria-label="比较打{{item.discardTile.name}}，{{item.label}}，{{item.outText}}张进张，{{item.probabilityLabel}}{{item.probabilityText}}">
+            <view class="discard-face-column"><template is="tile" data="{{tile: item.discardTile}}" /></view><view class="discard-state-column"><text class="choice-state">{{item.label}}</text><text class="choice-open">{{selectedDiscard === item.discard ? '已展开' : '点此比较'}}</text></view>
+            <view class="discard-efficiency-column"><view><text class="outs-number">{{item.outText}}</text><text class="outs-unit"> 张 / {{item.kinds}} 种</text></view><text class="row-probability">{{item.probabilityLabel}} {{item.probabilityText}}</text><text class="estimate-label">{{item.rough ? '粗略估算' : '估算'}}</text></view>
+          </button>
+        </view>
+        <view wx:if="{{active}}" class="active-analysis">
+          <text class="detail-title">{{activeTitle}}</text>
+          <view class="paths"><text wx:for="{{active.paths}}" wx:key="key">{{item.text}}</text></view>
+          <template is="probability" data="{{value: active}}" />
+          <view class="draw-heading"><text>{{active.isWaiting ? '听这些牌' : '这些牌能降低向听数'}}</text><text class="small-note">{{active.outText}} 张 / {{active.kinds}} 种</text></view>
+          <text class="copy draw-help">{{active.isWaiting ? '接炮资格分别标注；剩余为零仍保留结构听口。' : '点有剩余的牌，查看摸入后如何弃牌。'}}</text>
+          <view class="effective-draws">
+            <view wx:for="{{active.draws}}" wx:key="id" class="draw-item {{item.disabled ? 'is-exhausted' : ''}} {{selectedDraw === item.id ? 'is-selected' : ''}}">
+              <button wx:if="{{!active.isWaiting}}" class="draw-button" data-id="{{item.id}}" bindtap="selectDraw" disabled="{{item.disabled}}" aria-label="查看摸入{{item.name}}，剩余{{item.remainingText}}"><template is="tile" data="{{tile: item}}" /></button>
+              <view wx:else class="draw-button"><template is="tile" data="{{tile: item}}" /></view>
+              <text class="draw-count">{{item.remainingText}}</text><text wx:if="{{item.disabled}}" class="draw-eligibility">已见尽</text><text wx:else class="draw-eligibility">{{item.eligibility}}</text>
+            </view>
+          </view>
+          <view wx:if="{{active.isWaiting}}" class="fan-explanations"><view wx:for="{{active.draws}}" wx:key="id"><text class="fan-name">{{item.name}}</text><text>{{item.fans}}</text></view></view>
+          <view wx:if="{{active.dead}}" class="notice">当前有效进张的已知剩余为 0。结构距离不变，但不能视为还有可实际摸到的进张；可查看改良牌。</view>
+
+          <view wx:if="{{detailLoading}}" class="status-box">正在比较摸牌后的打法…</view><view wx:if="{{detailError}}" class="error-box">{{detailError}}</view>
+          <view wx:if="{{continuation}}" class="continuation">
+            <text class="detail-title">如果摸入 {{continuation.tileName}}</text>
+            <template wx:if="{{continuation.win}}" is="win-card" data="{{win: continuation.win}}" />
+            <text wx:if="{{continuation.empty}}" class="copy">这张牌已无已知剩余，不能作为可摸入分支。</text>
+            <block wx:if="{{!continuation.win && !continuation.empty}}">
+              <text class="copy">已扣除本次摸牌和先前弃牌。下面是再下一张非花摸牌的估算，不是连续两次进张概率。</text>
+              <view wx:for="{{continuation.options}}" wx:for-item="option" wx:key="discard" class="continuation-option">
+                <view class="continuation-heading"><text>打</text><template is="tile" data="{{tile: option.discardTile}}" /><view class="continuation-metrics"><text class="choice-state">{{option.label}} · {{option.outText}} 张</text><text class="row-probability">{{option.probabilityLabel}} {{option.probabilityText}}</text></view></view>
+                <view class="followup-draws"><view wx:for="{{option.draws}}" wx:for-item="draw" wx:key="id" class="followup-draw {{draw.disabled ? 'is-exhausted' : ''}}"><template is="tile" data="{{tile: draw}}" /><text>{{draw.remainingText}}</text><text wx:if="{{option.isWaiting}}" class="followup-eligibility">{{draw.eligibility}}</text></view></view>
+                <text wx:if="{{option.dead}}" class="small-note">直接进张已见尽，需先改良。</text>
+              </view>
+            </block>
+          </view>
+
+          <view class="improvements">
+            <button class="disclosure-button" bindtap="toggleImprovements">{{improvementsOpen ? '收起同向听改良牌' : '查看不降向听的改良牌'}}<text>{{improvementsOpen ? '−' : '＋'}}</text></button>
+            <block wx:if="{{improvementsOpen}}"><text class="copy">摸入后向听数不变，但换打一张能增加下一步进张；不计入上方有效进张总数。</text><view wx:if="{{improvementsLoading}}" class="status-box">正在枚举改良打法…</view><view wx:if="{{improvementsError}}" class="error-box">{{improvementsError}}</view><text wx:if="{{!improvementsLoading && !improvementsError && !improvements.length}}" class="empty-improvements">未找到能增加下一步进张数的同向听改良牌。</text>
+              <view wx:for="{{improvements}}" wx:key="tile" class="improvement-row"><text>摸</text><template is="tile" data="{{tile: item.draw}}" /><text>打</text><template is="tile" data="{{tile: item.discard}}" /><view class="improvement-copy"><text>增加 {{item.gain}} 张进张</text><text class="small-note">改良后 {{result.unknownMelds ? '≤ ' : ''}}{{item.outs}} 张；该摸牌剩 {{result.unknownMelds ? '≤ ' : ''}}{{item.remaining}} 张</text></view></view>
+            </block>
+          </view>
+        </view>
+      </block>
+      <text wx:if="{{result.mode !== 'invalid'}}" class="result-caveat">只比较进攻牌效，不预测他人弃牌、吃碰机会或放炮风险。花牌不计入 136 张；未填全副露时，张数为上限，概率为粗略估算而非概率上限。</text>
+    </block>
+  </view>
+
+  <view class="panel optional-panel">
+    <button class="disclosure-button section-disclosure" bindtap="toggleSettings"><view><text class="section-number">03</text><text>补充牌局条件</text><text class="optional-tag">选填</text></view><text>{{settingsOpen ? '−' : '＋'}}</text></button>
+    <view wx:if="{{settingsOpen}}" class="settings-body">
+      <text class="copy">用于确认有番，不影响未录副露时的结构听牌判断。</text>
+      <view class="wind-pickers"><picker mode="selector" range="{{windNames}}" value="{{seatWindIndex}}" bindchange="changeSeat" aria-label="选择我的座位风"><view class="wind-picker"><text class="small-note">我的座位风</text><text>{{windNames[seatWindIndex]}}风 <text class="picker-arrow">⌄</text></text></view></picker><picker mode="selector" range="{{windNames}}" value="{{roundWindIndex}}" bindchange="changeRound" aria-label="选择当前圈风"><view class="wind-picker"><text class="small-note">当前圈风</text><text>{{windNames[roundWindIndex]}}风圈 <text class="picker-arrow">⌄</text></text></view></picker></view>
+      <text class="setting-label">已摸花牌</text><view class="flower-buttons"><button wx:for="{{flowers}}" wx:key="id" class="flower-button {{item.active ? 'is-active' : ''}}" data-id="{{item.id}}" bindtap="toggleFlower" aria-label="{{item.active ? '撤回' : '记录'}}花牌{{item.name}}">{{item.name}}</button></view>
+    </view>
+  </view>
+
+  <view class="panel rules-panel">
+    <button class="disclosure-button" bindtap="toggleRules"><text>计算规则与概率说明</text><text>{{rulesOpen ? '−' : '＋'}}</text></button>
+    <view wx:if="{{rulesOpen}}" class="rules-copy">
+      <text class="rule-title">向听与牌型</text><text>已听为零向听；一向听表示至少还需一次有效摸牌并合理弃牌才能听牌，不是保证下一轮能听。普通牌比较合法面子和将牌组合，完整暗手同时比较七对与十三幺。沿用当前规则：四张同牌可计作七对中的两对。</text>
+      <text class="rule-title">副露没填，也能看听牌</text><text>短手牌未录入的部分按已完成面子处理，不套用七对或十三幺，也不会因此当作门清。已知二五八作将、箭刻、门风刻、圈风刻或本位花等可确认有番；缺少副露信息且无已知番时，接炮资格待确认。</text>
+      <text class="rule-title">概率怎么算</text><text>有效进张张数 ÷ 未明确记录的非花牌张数。分母为 136 减去手牌、已录副露、可见牌和分析中打出的牌，各张只扣一次；摸入的牌也转为已知。未录副露不猜测牌面，也不另扣分母。</text><text>假设未记录牌均匀分布：已听时表示下一张非花摸牌成牌的概率，一向听表示进听概率，更远时表示降向听概率。不等于牌墙实测概率、多轮听牌率或最终胡牌胜率。</text>
+      <text class="rule-title">适用范围</text><text>本工具用于手牌学习与复盘，不提供对战、下注、资金结算或外挂功能。抢杠等牌局事件不计入静态分析，具体玩法以同桌约定为准。</text>
+    </view>
+  </view>
+  <view class="footer"><text>海南有番麻将 · 学习与复盘</text><text>本机计算，不上传手牌；重新启动后需重新录入。</text><text>牌面素材：FluffyStuff / riichi-mahjong-tiles（CC0）</text></view>
+</view>
